@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The 10,000 Bot Tournament - All 21 Games</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0d0d12; color: #e0e0e0; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; text-align: center; overflow-y: auto;}
+        #app { background: #1a1a24; padding: 20px; border-radius: 12px; box-shadow: 0 8px 32px #000; width: 95%; max-width: 800px; border: 1px solid #333; margin: 20px 0;}
+        h1 { color: #bb86fc; font-size: 24px; margin-bottom: 5px;}
+        .hidden { display: none !important; }
+        input { font-size: 20px; padding: 8px; width: 60%; text-align: center; border-radius: 8px; border: 2px solid #bb86fc; background: #0d0d12; color: white; margin: 10px auto; display: block;}
+        button { background: #bb86fc; color: #000; border: none; padding: 10px 20px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 5px; }
+        button:hover { background: #9965f4; }
+        .danger { background: #cf6679 !important; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 15px; max-height: 60vh; overflow-y: auto; padding-right: 5px;}
+        .card { background: #252533; padding: 10px; border-radius: 8px; border: 1px solid #444; text-align: left; }
+        .card h3 { margin: 0 0 5px 0; font-size: 14px; color: #03dac6; }
+        .big-txt { font-size: 32px; font-weight: bold; margin: 15px 0; color: #fff;}
+        #lb { text-align: left; background: #000; padding: 15px; border-radius: 8px; margin-top: 15px; max-height: 250px; overflow-y: auto; border: 1px solid #333; font-family: monospace;}
+        .rank { padding: 5px 0; border-bottom: 1px solid #222; font-size: 14px;}
+        .me { color: #03dac6; font-weight: bold; border-bottom: 2px solid #03dac6;}
+        .dead { color: #cf6679; text-decoration: line-through; }
+        .t-Easy { color: #81c784; } .t-Medium { color: #ffb74d; } .t-Hard { color: #e57373; } .t-Extreme { color: #ba68c8; font-weight: bold;}
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="menu">
+        <h1>Ultimate 10,000 Bot Tournament</h1>
+        <p style="color: #aaa; font-size: 12px;">Select a gauntlet. The engine tracks all 10,000 entities.</p>
+        <div class="grid" id="menu-grid"></div>
+    </div>
+
+    <div id="game" class="hidden">
+        <h2 id="g-title" style="color:#bb86fc;">Title</h2>
+        <p id="g-desc" style="font-size:14px; color:#aaa;"></p>
+        <div id="g-area"></div>
+    </div>
+
+    <div id="results" class="hidden">
+        <h2 id="r-title">Results</h2>
+        <p id="r-sub"></p>
+        <div id="lb"></div>
+        <button onclick="nextRound()">Play Again</button>
+        <button onclick="toMenu()" style="background:#333; color:#fff;">Menu</button>
+    </div>
+</div>
+
+<script>
+    // --- CORE ENGINE VARIABLES ---
+    let bots = [], cGame = null, sTime = 0, activeInt = null, isDead = false;
+    let temp = {}; // Temp variables for games
+
+    const H = (html) => document.getElementById('g-area').innerHTML = html;
+    const GID = (id) => document.getElementById(id);
+
+    // --- GAME DICTIONARY (All 21 Games) ---
+    // t=Title, d=Desc, e=Elim Mode(bool), m=Bot difficulty multiplier, b=Base setup fn
+    const Games = [
+        { t: "1. Math Gauntlet", d: "Solve A x B fast.", e: false, m: 1, 
+          b: () => { temp.a=R(12)+1; temp.b=R(12)+1; H(`<div class="big-txt">${temp.a} x ${temp.b}</div><input id="in"><button onclick="check(parseInt(GID('in').value)===${temp.a*temp.b})">Go</button>`); } },
+        
+        { t: "2. Blind Timer", d: "Stop the clock exactly. Bottom 20% elim.", e: true, m: 1.5, 
+          b: () => { temp.t=(Math.random()*5+3); H(`<div class="big-txt">Target: ${temp.t.toFixed(3)}s</div><button onclick="sTime=performance.now(); this.outerHTML='<button class=\\'danger\\' onclick=\\'check(Math.abs(temp.t - ((performance.now()-sTime)/1000)), true)\\'>STOP</button>'">START</button>`); } },
+        
+        { t: "3. Typing Tornado", d: "Type the phrase exactly.", e: false, m: 3, 
+          b: () => { temp.w="The quick brown fox jumps"; H(`<div class="big-txt" style="font-size:20px;">${temp.w}</div><input id="in"><button onclick="check(GID('in').value==='${temp.w}')">Go</button>`); } },
+        
+        { t: "4. Reflex Clicker", d: "Click the red box when it appears.", e: false, m: 0.15, 
+          b: () => { H(`<div id="bx" style="width:100px; height:100px; margin:20px auto; background:#333;"></div>`); activeInt=setTimeout(()=>{ GID('bx').style.background='#cf6679'; GID('bx').onclick=()=>check(true); sTime=performance.now(); }, R(2000)+1000); } },
+        
+        { t: "5. Stroop Sprint", d: "Click the COLOR of the text.", e: false, m: 1.2, 
+          b: () => { let c=["RED","BLUE","GREEN"]; let h=["#cf6679","#00d2ff","#81c784"]; let tc=R(3), cc=R(3); temp.ans=c[cc]; H(`<div class="big-txt" style="color:${h[cc]}">${c[tc]}</div><button onclick="check('RED'==='${temp.ans}',false,2)">RED</button><button onclick="check('BLUE'==='${temp.ans}',false,2)">BLUE</button><button onclick="check('GREEN'==='${temp.ans}',false,2)">GREEN</button>`); } },
+        
+        { t: "6. Word Scramble", d: "Unscramble: E L P P A -> APPLE", e: false, m: 2.5, 
+          b: () => { temp.w="ALGORITHM"; let s=temp.w.split('').sort(()=>0.5-Math.random()).join(''); H(`<div class="big-txt">${s}</div><input id="in"><button onclick="check(GID('in').value.toUpperCase()==='${temp.w}')">Go</button>`); } },
+        
+        { t: "7. Laser Grid", d: "Wait for RED, stop within 0.35s or Eliminated.", e: true, m: 0.2, 
+          b: () => { H(`<div id="bx" style="width:100%; height:80px; background:#81c784; margin:10px 0;"></div><button id="b" class="hidden danger" onclick="check(true)">STOP</button>`); activeInt=setTimeout(()=>{ GID('bx').style.background='#cf6679'; GID('b').classList.remove('hidden'); sTime=performance.now(); }, R(3000)+1000); } },
+        
+        { t: "8. Estimation", d: "Guess dot count. Off by 1 = +0.5s", e: false, m: 2, 
+          b: () => { temp.c=R(30)+10; let d=""; for(let i=0;i<temp.c;i++) d+=`<div style="position:absolute; width:5px; height:5px; background:#00d2ff; top:${R(90)}%; left:${R(90)}%;"></div>`; H(`<div style="position:relative; width:150px; height:150px; background:#222; margin:0 auto;">${d}</div><input type="number" id="in"><button onclick="let g=parseInt(GID('in').value); check(!isNaN(g), false, Math.abs(g-${temp.c})*0.5)">Go</button>`); } },
+        
+        { t: "9. Memory Matrix", d: "Click buttons in correct order.", e: false, m: 1.5, 
+          b: () => { temp.s=[R(3),R(3),R(3)]; temp.u=[]; let h=`<div id="m" class="big-txt">Watch</div>`; for(let i=0;i<3;i++) h+=`<button id="b${i}" disabled style="padding:20px;">B${i}</button>`; H(h); let st=0; let p=()=>{ if(st>=3){ GID('m').innerText="GO!"; for(let i=0;i<3;i++){ GID(`b${i}`).disabled=false; GID(`b${i}`).onclick=()=>{ temp.u.push(i); if(temp.u[temp.u.length-1]!==temp.s[temp.u.length-1]) check(false,false,5); else if(temp.u.length===3) check(true); } } sTime=performance.now(); return;} GID(`b${temp.s[st]}`).style.background="#fff"; setTimeout(()=>{ GID(`b${temp.s[st]}`).style.background="#bb86fc"; st++; activeInt=setTimeout(p,300); },300); }; activeInt=setTimeout(p,1000); } },
+        
+        { t: "10. Falling Floor", d: "2 wrong answers = Eliminated.", e: true, m: 1, 
+          b: () => { temp.err=0; temp.q=()=>{let a=R(10),b=R(10); temp.ans=a+b; H(`<div class="big-txt">Mistakes: ${temp.err}/2</div><div class="big-txt">${a} + ${b}</div><input id="in"><button onclick="if(parseInt(GID('in').value)===${temp.ans}) check(true); else {temp.err++; if(temp.err>=2) check(false, true); else temp.q();}">Go</button>`);}; temp.q(); } },
+        
+        { t: "11. Oxygen Depletion", d: "Start 10s. Math adds 2s. Survive 5 rounds.", e: true, m: 2, 
+          b: () => { temp.r=0; temp.q=()=>{let a=R(10); temp.ans=a*2; H(`<div class="big-txt">Round ${temp.r+1}/5</div><div class="big-txt">${a} x 2</div><input id="in"><button onclick="if(parseInt(GID('in').value)===${temp.ans}) {temp.r++; if(temp.r>=5) check(true); else temp.q();} else check(false,false,3);">Go</button>`);}; temp.q(); } },
+        
+        { t: "12. Trivia Blitz", d: "True or False?", e: false, m: 1, 
+          b: () => { H(`<div class="big-txt" style="font-size:20px;">Water boils at 100°C?</div><button onclick="check(true)">TRUE</button><button onclick="check(false,false,3)">FALSE</button>`); } },
+        
+        { t: "13. Sorting Frenzy", d: "Click numbers lowest to highest.", e: false, m: 2, 
+          b: () => { temp.n=[R(50),R(50),R(50)]; temp.s=[...temp.n].sort((a,b)=>a-b); temp.c=0; let h=""; temp.n.forEach((num,i)=> h+=`<button id="s${i}" onclick="if(${num}==temp.s[temp.c]){ this.style.visibility='hidden'; temp.c++; if(temp.c==3) check(true); } else check(false,false,2);">${num}</button>`); H(h); } },
+        
+        { t: "14. Price is Right", d: "Guess price of 'Generic Smartphone'", e: false, m: 1, 
+          b: () => { temp.p=500; H(`<div class="big-txt">Smartphone</div><input type="number" id="in" placeholder="$"><button onclick="let g=parseInt(GID('in').value); check(!isNaN(g),false,Math.abs(g-500)*0.01)">Guess</button>`); } },
+        
+        { t: "15. Avalanche", d: "Type 'RUN' 3 times fast.", e: true, m: 1.5, 
+          b: () => { temp.c=0; H(`<div class="big-txt" id="ac">RUN (0/3)</div><input id="in"><button onclick="if(GID('in').value.toUpperCase()==='RUN'){GID('in').value=''; temp.c++; GID('ac').innerText='RUN ('+temp.c+'/3)'; if(temp.c>=3) check(true);}">Submit</button>`); } },
+        
+        { t: "16. Rising Tide", d: "Math to swim up. Slow = drown (elim).", e: true, m: 1.5, 
+          b: () => { temp.ans=10+10; H(`<div class="big-txt">10 + 10</div><input id="in"><button onclick="if(parseInt(GID('in').value)===20) check(true); else check(false, true);">Swim</button>`); } },
+        
+        { t: "17. Infected Hordes", d: "Don't misclick or become a Zombie.", e: true, m: 1, 
+          b: () => { H(`<div class="big-txt" style="font-size:16px;">Find the safe button</div><button class="danger" onclick="check(false,true)">Box 1</button><button onclick="check(true)">Box 2</button><button class="danger" onclick="check(false,true)">Box 3</button>`); } },
+        
+        { t: "18. Poison Potato", d: "Solve math before random bomb goes off.", e: true, m: 1.5, 
+          b: () => { temp.ans=5*5; activeInt=setTimeout(()=>check(false,true), Math.random()*3000+2000); H(`<div class="big-txt">Bomb Ticking... 5 x 5</div><input id="in"><button onclick="if(parseInt(GID('in').value)===25){ clearTimeout(activeInt); check(true); }">Defuse</button>`); } },
+        
+        { t: "19. Musical Chairs", d: "Click the Safe Zone when music stops.", e: true, m: 0.5, 
+          b: () => { H(`<div id="m">🎵 Music Playing 🎵</div><button id="b" class="hidden" onclick="check(true)">SIT</button>`); activeInt=setTimeout(()=>{ GID('m').innerText="🛑 STOP!"; GID('b').classList.remove('hidden'); sTime=performance.now(); }, R(3000)+1000); } },
+        
+        { t: "20. Tug of War", d: "Mash button 10 times fast.", e: false, m: 2, 
+          b: () => { temp.c=0; H(`<div class="big-txt" id="tc">Pulls: 0/10</div><button onclick="temp.c++; GID('tc').innerText='Pulls: '+temp.c+'/10'; if(temp.c>=10) check(true);">PULL</button>`); } },
+        
+        { t: "21. Guillotine Gate", d: "Solve math in < 2.0s or Elim.", e: true, m: 0.5, 
+          b: () => { temp.ans=3+3; H(`<div class="big-txt">Gate falling! 3 + 3</div><input id="in"><button onclick="if(parseInt(GID('in').value)===6) check(true); else check(false,true);">Dive</button>`); } }
+    ];
+
+    function R(max) { return Math.floor(Math.random() * max); }
+
+    // --- INITIALIZATION ---
+    function initMenu() {
+        let grid = GID('menu-grid');
+        Games.forEach((g, i) => {
+            let card = document.createElement('div');
+            card.className = `card ${g.e ? 'danger' : ''}`;
+            card.innerHTML = `<h3>${g.t}</h3><p style="font-size:11px; margin:5px 0;">${g.d}</p><button style="font-size:12px; padding:5px 10px;" onclick="start(${i})">Play</button>`;
+            grid.appendChild(card);
+        });
+    }
+
+    function start(id) {
+        cGame = Games[id];
+        bots = [];
+        for(let i=0; i<10000; i++) bots.push({id: `Bot #${i+1}`, t: i<4000?"Easy":i<7000?"Medium":i<9000?"Hard":"Extreme", a: true, s: 0});
+        isDead = false;
+        GID('menu').classList.add('hidden');
+        nextRound();
+    }
+
+    function nextRound() {
+        if(isDead) return toMenu();
+        GID('results').classList.add('hidden');
+        GID('game').classList.remove('hidden');
+        GID('g-title').innerText = cGame.t;
+        GID('g-title').style.color = cGame.e ? "#cf6679" : "#bb86fc";
+        temp = {}; 
+        clearTimeout(activeInt);
+        cGame.b(); // Setup Game
+        if(cGame.t !== "2. Blind Timer" && cGame.t !== "4. Reflex Clicker" && cGame.t !== "7. Laser Grid" && cGame.t !== "19. Musical Chairs") {
+            sTime = performance.now(); // Default start time for normal games
+            setTimeout(()=> { let inp=GID('in'); if(inp) inp.focus(); }, 50);
+        }
+    }
+
+    // --- GAME RESOLUTION ---
+    // ok = boolean pass/fail, overrideTime = used for exact diffs, pen = time penalty
+    window.check = function(ok, forceElim = false, pen = 0) {
+        let pTime = (performance.now() - sTime) / 1000;
+        if(typeof ok === 'number') pTime = ok; // Override for Blind Timer exact diff
+        if(!ok && !forceElim) pTime += (pen || 3.0); // Default 3s penalty for bad answer
+        
+        GID('game').classList.add('hidden');
+        let alive = bots.filter(b=>b.a);
+
+        // Process Bots
+        alive.forEach(b => {
+            let base = b.t==="Easy"?3.0 : b.t==="Medium"?1.8 : b.t==="Hard"?0.8 : 0.3;
+            base *= cGame.m; 
+            let v = (Math.random() * base) + (base * 0.4);
+            
+            // Bot Elimination mechanics
+            if(cGame.e) {
+                if(cGame.t === "7. Laser Grid" && v > 0.35) b.a = false;
+                if(cGame.t === "21. Guillotine Gate" && v > 2.0) b.a = false;
+                if(cGame.t === "18. Poison Potato" && Math.random() > (b.t==="Extreme"?0.95:0.6)) b.a = false;
+                if(cGame.t.includes("Floor") && Math.random() > 0.8) b.a = false;
+            }
+            b.s = v;
+        });
+
+        let all = [...alive];
+        if(!isDead) all.push({id:'YOU', t:'Player', s:pTime, a:true, p:true});
+        all.sort((a,b) => a.s - b.s); // Sort by best time
+
+        // Player / Bottom 20% Elimination Logic
+        if(forceElim) isDead = true;
+        if(cGame.t === "7. Laser Grid" && pTime > 0.35) isDead = true;
+        if(cGame.t === "21. Guillotine Gate" && pTime > 2.0) isDead = true;
+
+        if(cGame.e && cGame.t === "2. Blind Timer") {
+            let cut = Math.ceil(all.length * 0.2);
+            for(let i=all.length-cut; i<all.length; i++) {
+                if(all[i].p) isDead = true; else bots.find(x=>x.id===all[i].id).a = false;
+            }
+        }
+
+        renderRes(all, pTime);
+    }
+
+    function renderRes(all, pt) {
+        GID('results').classList.remove('hidden');
+        GID('r-sub').innerText = `Your Score: ${pt.toFixed(3)}s`;
+        GID('r-sub').style.color = isDead ? "#cf6679" : "#03dac6";
+
+        let lb = "", pr = all.findIndex(x=>x.p)+1;
+        if(!isDead && pr>0) lb += `<div class="rank me">#${pr} - YOU (${pt.toFixed(3)}s)</div>`;
+        
+        for(let i=0; i<Math.min(5, all.length); i++) {
+            if(all[i].p) continue;
+            lb += `<div class="rank ${!all[i].a?'dead':''}"><span class="t-${all[i].t}">[${all[i].t}]</span> #${i+1} - ${all[i].id} (${all[i].s.toFixed(3)}s)</div>`;
+        }
+        
+        if(pr > 6) {
+            lb += `<div class="rank">...</div><div class="rank"><span class="t-${all[pr-2].t}">[${all[pr-2].t}]</span> #${pr-1} - ${all[pr-2].id}</div>`;
+        }
+        GID('lb').innerHTML = lb;
+        GID('r-title').innerText = isDead ? "ELIMINATED!" : "Round Survived!";
+        GID('r-title').style.color = isDead ? "#cf6679" : "#fff";
+    }
+
+    window.toMenu = function() {
+        clearTimeout(activeInt);
+        GID('results').classList.add('hidden');
+        GID('game').classList.add('hidden');
+        GID('menu').classList.remove('hidden');
+    }
+
+    initMenu();
+</script>
+</body>
+</html>
